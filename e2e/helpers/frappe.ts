@@ -27,8 +27,9 @@ function getCsrfToken(): string {
 	try {
 		if (fs.existsSync(CSRF_FILE)) {
 			const data = JSON.parse(fs.readFileSync(CSRF_FILE, 'utf-8'))
-			csrfTokenCache = data.csrf_token || ''
-			return csrfTokenCache
+			const token: string = data.csrf_token || ''
+			csrfTokenCache = token
+			return token
 		}
 	} catch (error) {
 		console.warn('Failed to read CSRF token file:', error)
