@@ -258,6 +258,7 @@ class CRMDeal(Document):
 			if not self.expected_closure_date:
 				frappe.throw(_("Expected closure date is required."), frappe.MandatoryError)
 
+	# Build check: blocks saving a Lost deal without a lost reason (or notes when reason is "Other").
 	def validate_lost_reason(self):
 		"""
 		Validate the lost reason if the status is set to "Lost".
