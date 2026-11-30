@@ -21,12 +21,21 @@
               <Tooltip
                 :text="formatDate(task.due_date, 'ddd, MMM D, YYYY | hh:mm a')"
               >
-                <div class="flex gap-2">
+                <div
+                  class="flex gap-2"
+                  :class="{ 'text-ink-red-4': showOverdue(task) }"
+                >
                   <CalendarIcon />
                   <div>{{ formatDate(task.due_date, 'D MMM, hh:mm a') }}</div>
                 </div>
               </Tooltip>
             </div>
+            <template v-if="showOverdue(task)">
+              <div class="flex items-center justify-center">
+                <DotIcon class="h-2.5 w-2.5 text-ink-gray-5" :radius="2" />
+              </div>
+              <OverdueBadge :task="task" />
+            </template>
             <div class="flex items-center justify-center">
               <DotIcon class="h-2.5 w-2.5 text-ink-gray-5" :radius="2" />
             </div>
@@ -96,6 +105,8 @@ import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
 import DotIcon from '@/components/Icons/DotIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import OverdueBadge from '@/components/OverdueBadge.vue'
+import { useOverdue } from '@/composables/useOverdue'
 import { formatDate, taskStatusOptions } from '@/utils'
 import { usersStore } from '@/stores/users'
 import { globalStore } from '@/stores/global'
@@ -108,4 +119,5 @@ defineProps({
 
 const { getUser } = usersStore()
 const { $dialog } = globalStore()
+const { showOverdue } = useOverdue()
 </script>

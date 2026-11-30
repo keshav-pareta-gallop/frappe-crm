@@ -357,6 +357,7 @@ import {
 } from '@/utils/fieldTransforms'
 import { isFetchedFromLink } from '@/utils/fetchFrom'
 import { usersStore } from '@/stores/users'
+import { getSettings } from '@/stores/settings'
 import { useDocument } from '@/data/document'
 import {
   Combobox,
@@ -390,6 +391,7 @@ if (doctype) {
 }
 
 const { users, getUser } = usersStore()
+const { settings: crmSettings } = getSettings()
 
 let triggerOnChange
 let triggerButton
@@ -509,6 +511,23 @@ const field = computed(() => {
     if (field.options[0].value !== '' && !field.reqd) {
       field.options.unshift({ label: '', value: '' })
     }
+  }
+
+  // CRM Task "Remind me": blank means "use the default reminder" (applied on
+  // insert from FCRM Settings), so label the blank option accordingly.
+  if (
+    doctype == 'CRM Task' &&
+    field.fieldname == 'remind_before' &&
+    Array.isArray(field.options)
+  ) {
+    const defaultReminder = crmSettings.value?.default_task_reminder
+    const defaultLabel = defaultReminder
+      ? __('Default ({0})', [__(defaultReminder)])
+      : __('Default')
+    field.options = field.options.map((option) =>
+      option.value === '' ? { ...option, label: defaultLabel } : option,
+    )
+    field.placeholder = field.placeholder || defaultLabel
   }
 
   if (field.fieldtype === 'Link' && field.options === 'User') {

@@ -125,6 +125,54 @@
           />
         </div>
       </div>
+      <div class="h-px border-t mx-2 border-outline-gray-modals" />
+      <div class="flex gap-4 items-center justify-between py-3 px-2">
+        <div class="flex flex-col">
+          <div class="text-p-base-medium text-ink-gray-7 truncate">
+            {{ __('Enable task reminders') }}
+          </div>
+          <div class="text-p-sm text-ink-gray-5">
+            {{
+              __('Send an in-app reminder to the assignee before a task is due')
+            }}
+          </div>
+        </div>
+        <div>
+          <Switch
+            v-model="settings.doc.enable_task_reminders"
+            size="sm"
+            data-testid="enable-task-reminders"
+            @click.stop="toggle('enable_task_reminders')"
+          />
+        </div>
+      </div>
+      <div class="h-px border-t mx-2 border-outline-gray-modals" />
+      <div class="flex gap-4 items-center justify-between py-3 px-2">
+        <div class="flex flex-col">
+          <div class="text-p-base font-medium text-ink-gray-7 truncate">
+            {{ __('Default reminder') }}
+          </div>
+          <div class="text-p-sm text-ink-gray-5">
+            {{
+              __(
+                'Used for new tasks with a due date when no reminder is chosen',
+              )
+            }}
+          </div>
+        </div>
+        <div>
+          <FormControl
+            v-model="settings.doc.default_task_reminder"
+            type="select"
+            class="w-44"
+            data-testid="default-task-reminder"
+            :options="reminderOptions"
+            :placeholder="__('1 hour before')"
+            :disabled="!settings.doc.enable_task_reminders"
+            @update:modelValue="save()"
+          />
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -143,6 +191,14 @@ const sortOrderOptions = [
   { label: __('Oldest First'), value: 'Oldest First' },
   { label: __('Newest First'), value: 'Newest First' },
 ]
+// Same values as FCRM Settings.default_task_reminder / CRM Task.remind_before
+const reminderOptions = [
+  'None',
+  'At due time',
+  '15 minutes before',
+  '1 hour before',
+  '1 day before',
+].map((value) => ({ label: __(value), value }))
 
 function toggle(settingKey) {
   settings.save.submit(null, {

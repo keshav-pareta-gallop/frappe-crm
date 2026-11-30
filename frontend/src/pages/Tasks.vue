@@ -9,6 +9,25 @@
         :actions="tasksListView.customListActions"
       />
       <Button
+        data-testid="overdue-toggle"
+        variant="subtle"
+        :theme="overdueActive ? 'red' : 'gray'"
+        :aria-pressed="overdueActive ? 'true' : 'false'"
+        @click="toggleOverdue"
+      >
+        <template #prefix>
+          <LucideClock class="size-4" />
+        </template>
+        {{ __('Overdue') }}
+        <span
+          v-if="overdueActive && overdueCount !== null"
+          class="text-xs opacity-80"
+          data-testid="overdue-count"
+        >
+          · {{ overdueCount }}
+        </span>
+      </Button>
+      <Button
         variant="solid"
         :label="__('Create')"
         iconLeft="plus"
@@ -23,6 +42,7 @@
     v-model:resizeColumn="triggerResize"
     v-model:updatedPageCount="updatedPageCount"
     doctype="CRM Task"
+    :filters="overdueFilters"
     :options="{
       allowedViews: ['list', 'kanban'],
     }"
@@ -103,6 +123,30 @@
           </Tooltip>
         </div>
         <div
+          v-else-if="fieldName == 'due_date'"
+          class="flex items-center gap-2 truncate text-base"
+        >
+          <Tooltip
+            :text="
+              formatDate(
+                getRow(itemName, fieldName).label,
+                'ddd, MMM D, YYYY | hh:mm a',
+              )
+            "
+          >
+            <div
+              class="flex items-center gap-2 truncate"
+              :class="{ 'text-ink-red-4': showOverdue(kanbanTask(itemName)) }"
+            >
+              <CalendarIcon />
+              {{
+                formatDate(getRow(itemName, fieldName).label, 'D MMM, hh:mm a')
+              }}
+            </div>
+          </Tooltip>
+          <OverdueBadge :task="kanbanTask(itemName)" />
+        </div>
+        <div
           v-else-if="fieldName == 'description'"
           class="truncate text-base max-h-44"
         >
@@ -142,17 +186,23 @@
             "
           />
         </div>
-        <Dropdown
-          class="flex items-center gap-2"
-          :options="actions(itemName)"
-          variant="ghost"
-        >
-          <Button
-            icon="lucide-more-horizontal"
-            variant="ghost"
-            @click.stop.prevent
+        <div class="flex items-center gap-1">
+          <OverdueBadge
+            v-if="!kanbanShowsDueDate"
+            :task="kanbanTask(itemName)"
           />
-        </Dropdown>
+          <Dropdown
+            class="flex items-center gap-2"
+            :options="actions(itemName)"
+            variant="ghost"
+          >
+            <Button
+              icon="lucide-more-horizontal"
+              variant="ghost"
+              @click.stop.prevent
+            />
+          </Dropdown>
+        </div>
       </div>
     </template>
   </KanbanView>
@@ -208,6 +258,15 @@ import TasksListView from '@/components/ListViews/TasksListView.vue'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import KanbanView from '@/components/Kanban/KanbanView.vue'
 import DeleteLinkedDocModal from '@/components/DeleteLinkedDocModal.vue'
+import CalendarIcon from '@/components/Icons/CalendarIcon.vue'
+import OverdueBadge from '@/components/OverdueBadge.vue'
+import LucideClock from '~icons/lucide/clock'
+import { useOverdue } from '@/composables/useOverdue'
+import {
+  buildOverdueFilters,
+  isEmptyOverdueFilter,
+  CLOSED_TASK_STATUSES,
+} from '@/utils/overdue'
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { getMeta } from '@/stores/meta'
 import { usersStore } from '@/stores/users'
@@ -215,8 +274,8 @@ import { formatDate, sanitizeHTML } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useOnboarding, useTelemetry } from 'frappe-ui/frappe'
 import { Tooltip, Avatar, Dropdown, call } from 'frappe-ui'
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Task')
@@ -225,6 +284,7 @@ const { updateOnboardingStep } = useOnboarding('frappecrm')
 const { capture } = useTelemetry()
 
 const router = useRouter()
+const route = useRoute()
 
 const tasksListView = ref(null)
 
@@ -255,7 +315,6 @@ const rows = computed(() => {
     return getKanbanRows(tasks.value.data.data, tasks.value.data.fields)
   }
 
-  openTaskFromURL()
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
 })
 
@@ -401,14 +460,154 @@ function redirect(doctype, docname) {
   router.push({ name: name, params: params })
 }
 
-const openTaskFromURL = () => {
-  const searchParams = new URLSearchParams(window.location.search)
-  const taskName = searchParams.get('open')
+// ?open=<task> opens that task's modal (used by the Reminder notification
+// fallback when a task has no lead/deal); other query params are kept.
+function openTaskFromURL() {
+  const taskName = route.query.open
+  if (!taskName) return
+  const name = /^\d+$/.test(String(taskName)) ? parseInt(taskName) : taskName
+  showTask(name)
+  const query = { ...route.query }
+  delete query.open
+  router.replace({ query })
+}
 
-  if (taskName && rows.value?.length) {
-    showTask(parseInt(taskName))
-    searchParams.delete('open')
-    window.history.replaceState(null, '', window.location.pathname)
+// ---------------------------------------------------------------------------
+// Overdue quick filter + indicators
+// ---------------------------------------------------------------------------
+const { systemNow, sessionUser, canSeeAllOverdue, showOverdue } = useOverdue()
+
+const overdueActive = computed(() => route.query.overdue == '1')
+const overdueNow = ref(systemNow())
+
+// crm.api.doc.get_data (kanban) treats a filter on the column field as "only
+// this column", so a status filter would empty every status column. In that
+// case the status key is left out and closed columns are cleared below.
+const isKanbanByStatus = computed(
+  () =>
+    route.params.viewType === 'kanban' &&
+    (tasks.value?.params?.column_field || 'status') === 'status',
+)
+
+function getOverdueFilters(userFilters) {
+  const filters = buildOverdueFilters(userFilters, {
+    now: overdueNow.value,
+    user: sessionUser(),
+    isManager: canSeeAllOverdue(),
+    assignedTo: route.query.assigned_to || undefined,
+  })
+  if (isKanbanByStatus.value && !isEmptyOverdueFilter(filters)) {
+    const rest = { ...filters }
+    delete rest.status
+    return rest
+  }
+  return filters
+}
+
+// Sent to crm.api.doc.get_data as default_filters (through ViewControls'
+// `filters` prop). buildOverdueFilters already intersects them with the
+// user's own ViewControls filters, since default_filters replace those keys.
+const overdueFilters = computed(() => {
+  if (!overdueActive.value) return {}
+  return getOverdueFilters(tasks.value?.params?.filters || {})
+})
+
+// Keep the list params in sync with the user's filters *synchronously*:
+// ViewControls.updateFilter() sets params.filters then reloads right away,
+// so default_filters must already be up to date when that request goes out.
+watch(
+  () => JSON.stringify(overdueFilters.value),
+  () => {
+    if (tasks.value?.params) {
+      tasks.value.params.default_filters = overdueFilters.value
+    }
+  },
+  { flush: 'sync' },
+)
+
+function reloadTasks() {
+  if (!tasks.value?.params || !tasks.value.reload) return
+  if (tasks.value.loading) tasks.value.abort?.()
+  tasks.value.params.default_filters = overdueFilters.value
+  tasks.value.reload()
+}
+
+watch(
+  () => [overdueActive.value, route.query.assigned_to],
+  (value, oldValue) => {
+    if (value[0] === oldValue?.[0] && value[1] === oldValue?.[1]) return
+    overdueNow.value = systemNow()
+    reloadTasks()
+  },
+)
+
+// Status-column kanban: Done/Canceled tasks are never overdue, so empty those
+// columns (their status filter couldn't be sent, see isKanbanByStatus).
+watch(
+  () => tasks.value?.data,
+  (data) => {
+    if (!overdueActive.value || !isKanbanByStatus.value) return
+    if (data?.view_type !== 'kanban') return
+    data.data?.forEach((column) => {
+      if (!CLOSED_TASK_STATUSES.includes(column.column?.name)) return
+      if (!column.data?.length && !column.column.all_count) return
+      column.data = []
+      column.column.count = 0
+      column.column.all_count = 0
+    })
+  },
+  { immediate: true },
+)
+
+function toggleOverdue() {
+  const query = { ...route.query }
+  if (overdueActive.value) {
+    delete query.overdue
+    delete query.assigned_to
+  } else {
+    query.overdue = 1
+  }
+  router.replace({ query })
+}
+
+const overdueCount = computed(() => {
+  if (!overdueActive.value) return null
+  if (isEmptyOverdueFilter(overdueFilters.value)) return 0
+  const data = tasks.value?.data
+  if (!data) return null
+  if (data.view_type === 'kanban') {
+    return (data.data || []).reduce(
+      (sum, column) => sum + (column.column?.all_count || 0),
+      0,
+    )
+  }
+  return data.total_count ?? null
+})
+
+const kanbanShowsDueDate = computed(() =>
+  (tasks.value?.data?.kanban_fields || []).includes('due_date'),
+)
+
+function kanbanTask(itemName) {
+  const row = rows.value?.find((r) => r.name == itemName) || {}
+  return {
+    due_date: row.due_date,
+    status: row.status,
+    assigned_to: row.assigned_to,
   }
 }
+
+onMounted(() => {
+  openTaskFromURL()
+  // The first get_data request is built before ViewControls has loaded the
+  // saved view's filters; re-run it once they're known so the Overdue
+  // filter intersects with them.
+  if (
+    overdueActive.value &&
+    JSON.stringify(getOverdueFilters({})) !==
+      JSON.stringify(overdueFilters.value)
+  ) {
+    reloadTasks()
+  }
+})
 </script>

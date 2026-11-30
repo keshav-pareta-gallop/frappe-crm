@@ -41,15 +41,22 @@
       :rows="rows"
       doctype="CRM Task"
     >
-      <div v-if="column.key === 'due_date' && item">
+      <div
+        v-if="column.key === 'due_date' && item"
+        class="flex items-center gap-2 overflow-hidden"
+      >
         <Tooltip :text="item && formatDate(item, 'ddd, MMM D, YYYY | hh:mm a')">
-          <div class="flex items-center gap-2 truncate text-base">
+          <div
+            class="flex items-center gap-2 truncate text-base"
+            :class="{ 'text-ink-red-4': showOverdue(row) }"
+          >
             <div><CalendarIcon /></div>
             <div class="truncate">
               {{ formatDate(item, 'D MMM, hh:mm a') }}
             </div>
           </div>
         </Tooltip>
+        <OverdueBadge :task="row" />
       </div>
       <ListRowItem
         v-else
@@ -191,6 +198,8 @@ import CalendarIcon from '@/components/Icons/CalendarIcon.vue'
 import RatingInput from '@/components/Controls/RatingInput.vue'
 import ListBulkActions from '@/components/ListBulkActions.vue'
 import ListRows from '@/components/ListViews/ListRows.vue'
+import OverdueBadge from '@/components/OverdueBadge.vue'
+import { useOverdue } from '@/composables/useOverdue'
 import {
   formatDate,
   isTranslatable,
@@ -256,6 +265,8 @@ const isLikeFilterApplied = computed(() => {
 })
 
 const { user } = sessionStore()
+
+const { showOverdue } = useOverdue()
 
 function isLiked(item) {
   if (item) {
