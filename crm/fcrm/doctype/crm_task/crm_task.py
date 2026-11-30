@@ -22,6 +22,10 @@ class CRMTask(Document):
 		priority: DF.Literal["Low", "Medium", "High"]
 		reference_docname: DF.DynamicLink | None
 		reference_doctype: DF.Link | None
+		remind_before: DF.Literal[
+			"", "None", "At due time", "15 minutes before", "1 hour before", "1 day before"
+		]
+		reminder_sent_at: DF.Datetime | None
 		start_date: DF.Date | None
 		status: DF.Literal["Backlog", "Todo", "In Progress", "Done", "Canceled"]
 		title: DF.Data

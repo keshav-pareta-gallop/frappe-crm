@@ -33,8 +33,12 @@ class FCRMSettings(Document):
 		brand_name: DF.Data | None
 		currency: DF.Link | None
 		default_calendar_view: DF.Literal["Daily", "Weekly", "Monthly"]
+		default_task_reminder: DF.Literal[
+			"None", "At due time", "15 minutes before", "1 hour before", "1 day before"
+		]
 		dropdown_items: DF.Table[CRMDropdownItem]
 		enable_forecasting: DF.Check
+		enable_task_reminders: DF.Check
 		event_notifications: DF.Table[EventNotifications]
 		favicon: DF.Attach | None
 		service_provider: DF.Literal[
