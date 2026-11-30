@@ -5,9 +5,12 @@ from frappe import _
 from frappe.query_builder import Case, DocType
 from frappe.query_builder.functions import Avg, Coalesce, Count, Date, DateFormat, IfNull, Sum
 from pypika.functions import Function
+from pypika.terms import ExistsCriterion
 
 from crm.fcrm.doctype.crm_dashboard.crm_dashboard import create_default_manager_dashboard
 from crm.utils import sales_user_only
+
+STALE_DEAL_DAYS = 14
 
 
 # Custom function for TIMESTAMPDIFF (MySQL/MariaDB)
@@ -550,6 +553,100 @@ def get_average_time_to_close_a_deal(
 		"deltaSuffix": " days",
 		"negativeIsBetter": True,
 	}
+
+
+def _stale_deals_query(user: str | None = None):
+	"""
+	Base query for open deals with no activity in the last STALE_DEAL_DAYS days.
+	This is the only place the staleness rule lives; the card count and the
+	Deals list click-through both build on it.
+	"""
+	cutoff = frappe.utils.add_to_date(frappe.utils.now_datetime(), days=-STALE_DEAL_DAYS)
+
+	Deal = DocType("CRM Deal")
+	Status = DocType("CRM Deal Status")
+
+	conditions = (Status.type.notin(["Won", "Lost"])) & (Deal.creation < cutoff)
+	if user:
+		conditions = conditions & (Deal.deal_owner == user)
+
+	# Notes, tasks and call logs share the reference_doctype/reference_docname link
+	for doctype in ("FCRM Note", "CRM Task", "CRM Call Log"):
+		Activity = DocType(doctype)
+		recent = (
+			frappe.qb.from_(Activity)
+			.select(Activity.name)
+			.where(
+				(Activity.reference_doctype == "CRM Deal")
+				& (Activity.reference_docname == Deal.name)
+				& (Activity.creation >= cutoff)
+			)
+		)
+		conditions = conditions & ExistsCriterion(recent).negate()
+
+	Comment = DocType("Comment")
+	recent_comments = (
+		frappe.qb.from_(Comment)
+		.select(Comment.name)
+		.where(
+			(Comment.reference_doctype == "CRM Deal")
+			& (Comment.reference_name == Deal.name)
+			& (Comment.comment_type == "Comment")
+			& (Comment.creation >= cutoff)
+		)
+	)
+	conditions = conditions & ExistsCriterion(recent_comments).negate()
+
+	StatusLog = DocType("CRM Status Change Log")
+	recent_status_changes = (
+		frappe.qb.from_(StatusLog)
+		.select(StatusLog.name)
+		.where(
+			(StatusLog.parenttype == "CRM Deal")
+			& (StatusLog.parent == Deal.name)
+			& (StatusLog.from_date >= cutoff)
+		)
+	)
+	conditions = conditions & ExistsCriterion(recent_status_changes).negate()
+
+	return frappe.qb.from_(Deal).join(Status).on(Deal.status == Status.name).where(conditions)
+
+
+def get_stale_deals(from_date: str | None = None, to_date: str | None = None, user: str | None = None):
+	"""
+	Get count of open deals with no activity in the last 14 days.
+	Staleness is measured from now, so the date range is ignored.
+	"""
+	Deal = DocType("CRM Deal")
+	result = _stale_deals_query(user).select(Count(Deal.name).as_("count")).run(as_dict=True)
+
+	query = {"stale": 1}
+	if user:
+		query["user"] = user
+
+	return {
+		"title": _("Stale deals"),
+		"tooltip": _("Open deals with no note, task, call, comment or status change in the last 14 days"),
+		"value": result[0].count or 0,
+		"route": {"name": "Deals", "query": query},
+	}
+
+
+@frappe.whitelist()
+@sales_user_only
+def get_stale_deal_names(user: str | None = None) -> list[str]:
+	"""
+	Get names of the deals counted by the stale deals card.
+	"""
+	roles = frappe.get_roles(frappe.session.user)
+	is_sales_manager = "Sales Manager" in roles or "System Manager" in roles
+	is_sales_user = "Sales User" in roles and not is_sales_manager
+
+	if is_sales_user:
+		user = frappe.session.user
+
+	Deal = DocType("CRM Deal")
+	return _stale_deals_query(user).select(Deal.name).run(pluck=True)
 
 
 def get_sales_trend(from_date: str | None = None, to_date: str | None = None, user: str | None = None):

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="https://cdn.tailwindcss.com"></script>
+<style>body{font-family:Inter,system-ui,sans-serif}</style></head>
+<body class="bg-white text-gray-800 text-sm">
+<div class="flex h-screen">
+  <aside class="w-56 bg-gray-50 border-r p-3 space-y-1">
+    <div class="font-semibold px-2 py-2">Frappe CRM</div>
+    <a href="#" id="navDash" class="block px-2 py-1.5 rounded" onclick="show('dash');return false">Dashboard</a>
+    <div class="px-2 py-1.5 rounded text-gray-500">Leads</div>
+    <a href="#" id="navDeals" class="block px-2 py-1.5 rounded" onclick="clearStale();return false">Deals</a>
+  </aside>
+  <main class="flex-1 flex flex-col overflow-hidden">
+    <!-- Dashboard -->
+    <section id="dash" class="flex flex-col h-full">
+      <header class="h-12 border-b flex items-center justify-between px-5"><span class="text-lg font-semibold">Dashboard</span>
+        <button class="px-3 py-1.5 bg-gray-100 rounded hover:bg-gray-200">Refresh</button></header>
+      <div class="p-5 pb-2 flex gap-4">
+        <button class="border rounded px-3 py-1.5 w-48 text-left">📅 Last 30 Days</button>
+        <select id="user" class="border rounded px-3 py-1.5 w-48" onchange="render()">
+          <option value="">Sales User</option><option value="anita">Anita Rao</option><option value="marc">Marc Diaz</option></select>
+      </div>
+      <div class="p-5 grid grid-cols-5 gap-4" id="grid"></div>
+    </section>
+    <!-- Deals -->
+    <section id="deals" class="hidden flex-col h-full">
+      <header class="h-12 border-b flex items-center justify-between px-5"><span class="text-lg font-semibold">Deals</span>
+        <button class="px-3 py-1.5 bg-gray-900 text-white rounded">+ Create</button></header>
+      <div class="px-5 py-2 border-b flex gap-2 text-gray-600"><span class="px-2 py-1 bg-gray-100 rounded">List</span><span class="px-2 py-1">Filter</span><span class="px-2 py-1">Sort</span></div>
+      <div id="banner" class="mx-5 mt-3 flex items-center justify-between bg-gray-100 text-gray-700 rounded px-3 py-2 text-[13px]">
+        <span>ⓘ <b>Showing stale deals</b> — open deals with no activity in the last 14 days<span id="bannerUser"></span></span>
+        <button class="px-2 py-1 rounded hover:bg-gray-200" onclick="clearStale()">Clear</button></div>
+      <div class="p-5"><table class="w-full text-left"><thead class="text-gray-500 border-b"><tr><th class="py-2">Organization</th><th>Status</th><th>Deal owner</th><th>Annual revenue</th><th>Last activity</th></tr></thead><tbody id="rows"></tbody></table>
+      <div id="empty" class="hidden text-center text-gray-500 py-16">No Deals Found</div></div>
+    </section>
+  </main>
+</div>
+<script>
+const all=[
+{org:'Northwind Traders',status:'Qualification',owner:'anita',value:'$12,000',last:'23 days ago',stale:true},
+{org:'Globex Corp',status:'Negotiation',owner:'marc',value:'$48,500',last:'31 days ago',stale:true},
+{org:'Initech',status:'Demo/Making',owner:'anita',value:'$7,800',last:'16 days ago',stale:true},
+{org:'Umbrella Ltd',status:'Proposal/Quotation',owner:'marc',value:'$22,000',last:'2 days ago',stale:false},
+{org:'Stark Supplies',status:'Won',owner:'anita',value:'$90,000',last:'60 days ago',stale:false},
+{org:'Wayne Freight',status:'Lost',owner:'marc',value:'$5,000',last:'45 days ago',stale:false},
+{org:'Acme Retail',status:'Qualification',owner:'marc',value:'$3,200',last:'today',stale:false}];
+const names={anita:'Anita Rao',marc:'Marc Diaz'};
+let staleMode=false;
+function u(){return document.getElementById('user').value}
+function open(d){return !['Won','Lost'].includes(d.status)}
+function mine(d){return !u()||d.owner===u()}
+function card(t,v,extra,click){return `<div ${click?'onclick="goStale()"':''} title="${t==='Stale deals'?'Open deals with no note, task, call, comment or status change in the last 14 days':''}" class="rounded shadow bg-white p-4 cursor-pointer hover:shadow-md transition"><div class="text-gray-600 text-[13px]">${t}</div><div class="text-2xl font-semibold mt-2">${v}</div>${extra?`<div class="text-xs text-green-600 mt-1">${extra}</div>`:''}</div>`}
+function render(){const ds=all.filter(mine);const stale=ds.filter(d=>open(d)&&d.stale).length;
+document.getElementById('grid').innerHTML=card('Total leads',u()?14:38,'↑ 12%')+card('Avg. time to close a lead','3 days','')+card('Ongoing deals',ds.filter(open).length,'↑ 8%')+card('Won deals',ds.filter(d=>d.status==='Won').length,'↑ 5%')+card('Avg. won deal value','$90,000','')+card('Avg. deal value','$26,400','')+card('Avg. time to close a deal','21 days','')+card('Stale deals',stale,'',true)+'<div class="col-span-2"></div>'}
+function goStale(){staleMode=true;show('deals')}
+function clearStale(){staleMode=false;show('deals')}
+function renderDeals(){const rows=all.filter(d=>!staleMode||(open(d)&&d.stale&&mine(d)));
+document.getElementById('banner').style.display=staleMode?'flex':'none';
+document.getElementById('bannerUser').textContent=staleMode&&u()?' · Owner: '+names[u()]:'';
+document.getElementById('rows').innerHTML=rows.map(d=>`<tr class="border-b hover:bg-gray-50"><td class="py-2">${d.org}</td><td>${d.status}</td><td>${names[d.owner]}</td><td>${d.value}</td><td class="text-gray-500">${d.last}</td></tr>`).join('');
+document.getElementById('empty').classList.toggle('hidden',rows.length>0)}
+function show(v){document.getElementById('dash').style.display=v==='dash'?'flex':'none';document.getElementById('deals').style.display=v==='deals'?'flex':'none';
+document.getElementById('navDash').className='block px-2 py-1.5 rounded '+(v==='dash'?'bg-white shadow-sm':'');document.getElementById('navDeals').className='block px-2 py-1.5 rounded '+(v==='deals'?'bg-white shadow-sm':'');
+if(v==='deals')renderDeals();else render()}
+show('dash');
+</script></body></html>
