@@ -17,18 +17,38 @@
     </template>
   </LayoutHeader>
   <ViewControls
+    v-if="!isStale || staleNames"
+    :key="staleCacheKey"
     ref="viewControls"
     v-model="deals"
     v-model:loadMore="loadMore"
     v-model:resizeColumn="triggerResize"
     v-model:updatedPageCount="updatedPageCount"
     doctype="CRM Deal"
+    :filters="staleFilters"
+    :cacheKey="staleCacheKey"
     :options="{
       allowedViews: ['list', 'group_by', 'kanban'],
     }"
   />
+  <div
+    v-if="isStale"
+    class="flex items-center justify-between gap-2 bg-surface-gray-2 text-ink-gray-7 text-p-sm rounded px-3 py-2 mx-5 mt-3"
+  >
+    <div class="flex items-center gap-2">
+      <span class="lucide-info size-4 shrink-0" aria-hidden="true" />
+      <span>
+        <span class="font-medium">{{ __('Showing stale deals') }}</span>
+        {{ ' — ' + __('open deals with no activity in the last 14 days') }}
+        <template v-if="staleUser">
+          {{ ' · ' + __('Owner: {0}', [getUser(staleUser).full_name]) }}
+        </template>
+      </span>
+    </div>
+    <Button variant="ghost" :label="__('Clear')" @click="clearStale" />
+  </div>
   <KanbanView
-    v-if="route.params.viewType == 'kanban'"
+    v-if="route.params.viewType == 'kanban' && staleListReady"
     v-model="deals"
     :options="{
       getRoute: (row) => ({
@@ -207,7 +227,7 @@
     </template>
   </KanbanView>
   <DealsListView
-    v-else-if="deals.data && rows.length"
+    v-else-if="staleListReady && deals.data && rows.length"
     ref="dealsListView"
     v-model="deals.data.page_length_count"
     v-model:list="deals"
@@ -230,7 +250,7 @@
     "
   />
   <EmptyState
-    v-else-if="deals.data && !rows.length"
+    v-else-if="staleListReady && deals.data && !rows.length"
     name="Deals"
     :icon="DealsIcon"
   />
@@ -268,9 +288,9 @@ import { callEnabled } from '@/composables/telephony'
 import { formatDate, timeAgo, website, formatTime } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useOnboarding, useTelemetry } from 'frappe-ui/frappe'
-import { Tooltip, Avatar, Dropdown } from 'frappe-ui'
-import { useRoute } from 'vue-router'
-import { ref, reactive, computed, h } from 'vue'
+import { Tooltip, Avatar, Dropdown, call } from 'frappe-ui'
+import { useRoute, useRouter } from 'vue-router'
+import { ref, reactive, computed, h, watch } from 'vue'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Deal')
@@ -283,6 +303,65 @@ const { capture } = useTelemetry()
 const { showModal } = useDoctypeModal()
 
 const route = useRoute()
+const router = useRouter()
+
+// Stale deals: opened from the Dashboard "Stale deals" card with ?stale=1[&user=...].
+// The names come from the same backend query as the card count and are applied
+// as default filters, so they never get saved into the user's view.
+const isStale = computed(() => Boolean(route.query.stale))
+const staleUser = computed(() => route.query.user || '')
+const staleNames = ref(null)
+
+watch(
+  [isStale, staleUser],
+  async ([stale, user]) => {
+    staleNames.value = null
+    if (!stale) return
+    let names = []
+    try {
+      names = await call('crm.api.dashboard.get_stale_deal_names', {
+        user: user || null,
+      })
+    } catch {
+      // fall through with no names: the banner and an empty list still show
+    }
+    // ignore a response that arrives after the query changed
+    if (isStale.value && staleUser.value === user) {
+      staleNames.value = names || []
+    }
+  },
+  { immediate: true },
+)
+
+const staleFilters = computed(() => {
+  if (!isStale.value || !staleNames.value) return {}
+  // an empty "in" list must match no rows
+  const names = staleNames.value.length ? staleNames.value : ['']
+  return { name: ['in', names] }
+})
+
+const staleCacheKey = computed(() => {
+  if (!isStale.value || !staleNames.value) return ''
+  return 'stale:' + hashString(staleNames.value.join(','))
+})
+
+// rows cached from another list must not show as stale deals before the fetch
+const staleListReady = computed(() => !isStale.value || deals.value?.fetched)
+
+function hashString(str) {
+  let hash = 5381
+  for (let i = 0; i < str.length; i++) {
+    hash = ((hash << 5) + hash + str.charCodeAt(i)) | 0
+  }
+  return (hash >>> 0).toString(36) + ':' + str.length
+}
+
+function clearStale() {
+  const query = { ...route.query }
+  delete query.stale
+  delete query.user
+  router.replace({ query })
+}
 
 const dealsListView = ref(null)
 const showDealModal = ref(false)
