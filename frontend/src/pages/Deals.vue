@@ -1,7 +1,28 @@
 <template>
   <LayoutHeader>
     <template #left-header>
-      <ViewBreadcrumbs v-model="viewControls" routeName="Deals" />
+      <div class="flex items-center gap-3">
+        <ViewBreadcrumbs v-model="viewControls" routeName="Deals" />
+        <Badge
+          v-if="showStaleBadge"
+          data-testid="stale-deals-badge"
+          variant="subtle"
+          theme="orange"
+          size="md"
+          :label="staleBadgeLabel"
+        >
+          <template #suffix>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center rounded-full hover:text-ink-amber-4"
+              :aria-label="__('Clear stale deals filter')"
+              @click="clearStaleFilter"
+            >
+              <span class="lucide-x h-3 w-3" aria-hidden="true" />
+            </button>
+          </template>
+        </Badge>
+      </div>
     </template>
     <template #right-header>
       <CustomActions
@@ -17,11 +38,15 @@
     </template>
   </LayoutHeader>
   <ViewControls
+    v-if="listReady"
+    :key="viewControlsKey"
     ref="viewControls"
     v-model="deals"
     v-model:loadMore="loadMore"
     v-model:resizeColumn="triggerResize"
     v-model:updatedPageCount="updatedPageCount"
+    :filters="staleFilter"
+    :cacheKey="staleCacheKey"
     doctype="CRM Deal"
     :options="{
       allowedViews: ['list', 'group_by', 'kanban'],
@@ -258,6 +283,7 @@ import EmptyState from '@/components/ListViews/EmptyState.vue'
 import KanbanView from '@/components/Kanban/KanbanView.vue'
 import DealModal from '@/components/Modals/DealModal.vue'
 import ViewControls from '@/components/ViewControls.vue'
+import { staleDealsFilter, staleDealsCacheKey } from '@/utils/staleDeals'
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { getMeta } from '@/stores/meta'
 import { globalStore } from '@/stores/global'
@@ -268,9 +294,9 @@ import { callEnabled } from '@/composables/telephony'
 import { formatDate, timeAgo, website, formatTime } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useOnboarding, useTelemetry } from 'frappe-ui/frappe'
-import { Tooltip, Avatar, Dropdown } from 'frappe-ui'
-import { useRoute } from 'vue-router'
-import { ref, reactive, computed, h } from 'vue'
+import { Tooltip, Avatar, Dropdown, call, toast } from 'frappe-ui'
+import { useRoute, useRouter } from 'vue-router'
+import { ref, reactive, computed, h, watch } from 'vue'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Deal')
@@ -295,6 +321,84 @@ const loadMore = ref(1)
 const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
+
+// Stale deals drill-down (Dashboard "Stale deals" card -> ?stale=1[&user=…]).
+// The names come from the same backend query as the card count, and are
+// applied as ViewControls default_filters so saved views are never touched.
+const router = useRouter()
+const staleNames = ref(null)
+const staleFailed = ref(false)
+let staleRequestId = 0
+
+const isStaleRoute = computed(() => Boolean(route.query.stale))
+const staleActive = computed(
+  () => isStaleRoute.value && !staleFailed.value && staleNames.value !== null,
+)
+const listReady = computed(
+  () => !isStaleRoute.value || staleFailed.value || staleNames.value !== null,
+)
+const staleFilter = computed(() =>
+  staleActive.value ? staleDealsFilter(staleNames.value) : {},
+)
+const staleCacheKey = computed(() =>
+  staleActive.value
+    ? staleDealsCacheKey(staleNames.value, route.query.user)
+    : '',
+)
+const viewControlsKey = computed(() => staleCacheKey.value || 'all')
+const showStaleBadge = computed(() => staleActive.value)
+const staleBadgeLabel = computed(() => {
+  const label = __('Stale deals · 14d+')
+  const user = route.query.user
+  if (!user) return label
+  return `${label} · ${getUser(user)?.full_name || user}`
+})
+
+async function loadStaleDeals() {
+  const requestId = ++staleRequestId
+  staleFailed.value = false
+  staleNames.value = null
+  // drop rows of the previous (filtered/unfiltered) list while switching
+  deals.value = {}
+  if (!route.query.stale) return
+
+  const params = route.query.user ? { user: route.query.user } : {}
+  try {
+    const names = await call('crm.api.dashboard.get_stale_deal_names', params)
+    if (requestId !== staleRequestId) return
+    staleNames.value = Array.isArray(names) ? names : []
+  } catch (error) {
+    if (requestId !== staleRequestId) return
+    staleFailed.value = true
+    toast.error(error?.messages?.[0] || __('Could not load stale deals'))
+  }
+}
+
+watch(
+  () => [route.name, route.query.stale, route.query.user],
+  ([name], oldValue) => {
+    if (name !== 'Deals') return
+    if (oldValue) {
+      const [oldName, oldStale, oldUser] = oldValue
+      if (
+        oldName === 'Deals' &&
+        Boolean(oldStale) === Boolean(route.query.stale) &&
+        (oldUser || '') === (route.query.user || '')
+      ) {
+        return
+      }
+    }
+    loadStaleDeals()
+  },
+  { immediate: true },
+)
+
+function clearStaleFilter() {
+  const query = { ...route.query }
+  delete query.stale
+  delete query.user
+  router.replace({ name: 'Deals', params: route.params, query })
+}
 
 function getRow(name, field) {
   function getValue(value) {

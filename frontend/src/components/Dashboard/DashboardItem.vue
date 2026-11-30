@@ -3,6 +3,7 @@
     <div
       v-if="item.type == 'number_chart'"
       class="flex h-full w-full rounded shadow overflow-hidden cursor-pointer"
+      @click="onNumberChartClick"
     >
       <Tooltip :text="__(item.data.tooltip)">
         <NumberChart
@@ -36,10 +37,21 @@
 </template>
 <script setup>
 import { AxisChart, DonutChart, NumberChart, Tooltip } from 'frappe-ui'
+import { staleDealsRoute } from '@/utils/staleDeals'
+import { inject } from 'vue'
+import { useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   index: { type: Number, required: true },
   item: { type: Object, required: true },
   editing: { type: Boolean, default: false },
 })
+
+const router = useRouter()
+const filters = inject('filters', null)
+
+function onNumberChartClick() {
+  if (props.editing || props.item.name !== 'stale_deals') return
+  router.push(staleDealsRoute(filters?.user))
+}
 </script>

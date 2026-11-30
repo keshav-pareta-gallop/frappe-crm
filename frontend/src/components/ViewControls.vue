@@ -358,6 +358,9 @@ import ImportIcon from '~icons/lucide/import'
 const props = defineProps({
   doctype: { type: String, required: true },
   filters: { type: Object, default: () => ({}) },
+  // Extra list-resource cache segment. Needed when `filters` vary for the same
+  // view: a cached resource reloads with its previous params.
+  cacheKey: { type: String, default: '' },
   options: {
     type: Object,
     default: () => ({
@@ -530,7 +533,12 @@ let listResource
 listResource = createResource({
   url: 'crm.api.doc.get_data',
   params: getParams(),
-  cache: [props.doctype, route.query.view, route.params.viewType],
+  cache: [
+    props.doctype,
+    route.query.view,
+    route.params.viewType,
+    ...(props.cacheKey ? [props.cacheKey] : []),
+  ],
   auto: true,
   onSuccess(data) {
     let cv = getView(route.query.view, route.params.viewType, props.doctype)

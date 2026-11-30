@@ -71,6 +71,7 @@ const numberChart = ref('')
 const numberCharts = [
   { label: __('Total Leads'), value: 'total_leads' },
   { label: __('Ongoing Deals'), value: 'ongoing_deals' },
+  { label: __('Stale Deals'), value: 'stale_deals' },
   { label: __('Avg Ongoing Deal Value'), value: 'average_ongoing_deal_value' },
   { label: __('Won Deals'), value: 'won_deals' },
   { label: __('Avg Won Deal Value'), value: 'average_won_deal_value' },
