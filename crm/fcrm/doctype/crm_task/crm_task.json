@@ -17,6 +17,8 @@
   "assigned_to",
   "status",
   "due_date",
+  "remind_me",
+  "reminder_sent_at",
   "section_break_bzhd",
   "description"
  ],
@@ -64,7 +66,22 @@
    "fieldname": "due_date",
    "fieldtype": "Datetime",
    "in_standard_filter": 1,
-   "label": "Due Date"
+   "label": "Due Date",
+   "search_index": 1
+  },
+  {
+   "fieldname": "remind_me",
+   "fieldtype": "Select",
+   "label": "Remind me",
+   "options": "\nNone\nAt due time\n15 minutes before\n1 hour before\n1 day before"
+  },
+  {
+   "fieldname": "reminder_sent_at",
+   "fieldtype": "Datetime",
+   "hidden": 1,
+   "label": "Reminder Sent At",
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "section_break_bzhd",
@@ -90,7 +107,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-03-26 12:55:16.304522",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "shariq@frappe.io",
  "module": "FCRM",
  "name": "CRM Task",

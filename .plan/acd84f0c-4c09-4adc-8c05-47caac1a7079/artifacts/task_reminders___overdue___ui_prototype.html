@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Task reminders & overdue</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+body{font-family:Inter,system-ui,sans-serif;font-size:14px;color:#383838;background:#fff}
+.btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;font-size:13px;background:#f3f3f3;color:#383838}
+.btn:hover{background:#ededed}
+.btn-solid{background:#171717;color:#fff}.btn-solid:hover{background:#383838}
+.badge-red{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:6px;background:#fff0f0;color:#e03636;font-size:12px;font-weight:500;white-space:nowrap}
+.tab{padding:8px 12px;font-size:13px;color:#7c7c7c;border-bottom:2px solid transparent;cursor:pointer}
+.tab.active{color:#171717;border-color:#171717}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:8px;font-size:13px;border:1px solid #e2e2e2;background:#fff;cursor:pointer}
+.chip.on{background:#fff0f0;border-color:#fcd0d0;color:#c32a2a}
+.tip{position:relative}.tip:hover::after{content:attr(data-tip);position:absolute;bottom:125%;left:0;background:#171717;color:#fff;font-size:11px;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:30}
+input,select{height:28px;border-radius:8px;background:#f3f3f3;padding:0 8px;font-size:13px;width:100%}
+.switch{width:28px;height:16px;border-radius:99px;background:#d4d4d4;position:relative;cursor:pointer;transition:.2s}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:99px;background:#fff;transition:.2s}
+.switch.on{background:#171717}.switch.on::after{left:14px}
+</style></head>
+<body>
+<div class="flex h-screen">
+ <aside class="w-52 border-r bg-[#f8f8f8] p-2 flex flex-col gap-1 text-[13px]">
+  <div class="px-2 py-2 font-semibold">Frappe CRM</div>
+  <button class="nav text-left px-2 h-7 rounded-md hover:bg-[#ededed] flex items-center gap-2" onclick="toggleNotif()" id="notifBtn">🔔 Notifications <span id="unread" class="ml-auto text-[11px] bg-[#171717] text-white rounded px-1.5">2</span></button>
+  <button class="nav text-left px-2 h-7 rounded-md hover:bg-[#ededed]" data-v="dashboard">Dashboard</button>
+  <button class="nav text-left px-2 h-7 rounded-md hover:bg-[#ededed]" data-v="tasks">Tasks</button>
+  <button class="nav text-left px-2 h-7 rounded-md hover:bg-[#ededed]" data-v="deal">Deal CRM-DEAL-0009</button>
+  <button class="nav text-left px-2 h-7 rounded-md hover:bg-[#ededed]" data-v="settings">Settings → General</button>
+  <div class="mt-auto text-[11px] text-[#999] px-2">Viewing as: <select id="role" class="mt-1" onchange="renderAll()"><option>Sales Manager</option><option>Sales User (Priya)</option></select></div>
+ </aside>
+ <div id="notif" class="hidden w-[350px] border-r bg-white shadow-lg flex flex-col">
+  <div class="flex items-center justify-between border-b px-4 py-2.5"><div class="font-medium">Notifications</div><button class="btn" onclick="markAll()">Mark all as read</button></div>
+  <div id="notifList" class="divide-y"></div>
+ </div>
+ <main class="flex-1 overflow-auto">
+  <!-- DASHBOARD -->
+  <section id="v-dashboard" class="view hidden">
+   <header class="flex items-center justify-between h-12 px-5 border-b"><div class="text-lg font-medium">Dashboard</div><div class="flex gap-2"><button class="btn">Edit</button></div></header>
+   <div class="flex gap-2 px-5 py-4"><button class="btn">This month</button>
+    <select id="dashUser" class="!w-48" onchange="renderDash()"><option value="">All sales users</option><option value="priya">Priya Sharma</option><option value="arjun">Arjun Mehta</option></select></div>
+   <div class="grid grid-cols-5 gap-4 px-5">
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Total leads</div><div class="text-2xl font-semibold mt-1">128</div><div class="text-xs text-green-600">↑ 12%</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Avg time to close a lead</div><div class="text-2xl font-semibold mt-1">6.2 days</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Ongoing deals</div><div class="text-2xl font-semibold mt-1">42</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Won deals</div><div class="text-2xl font-semibold mt-1">9</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Avg won deal value</div><div class="text-2xl font-semibold mt-1">₹4.1L</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Avg deal value</div><div class="text-2xl font-semibold mt-1">₹3.3L</div></div>
+    <div class="rounded shadow p-4"><div class="text-[13px] text-[#7c7c7c]">Avg time to close a deal</div><div class="text-2xl font-semibold mt-1">21 days</div></div>
+    <div class="rounded shadow p-4 cursor-pointer hover:bg-[#fafafa] tip" data-tip="Tasks past their due date that are not done or canceled" data-testid="dashboard-card-overdue_tasks" onclick="goOverdueFromDash()"><div class="text-[13px] text-[#7c7c7c]">Overdue tasks</div><div id="overdueCount" class="text-2xl font-semibold mt-1">0</div><div class="text-xs text-[#999]">Click to view →</div></div>
+    <div class="col-span-2"></div>
+   </div>
+  </section>
+  <!-- TASKS -->
+  <section id="v-tasks" class="view hidden">
+   <header class="flex items-center justify-between h-12 px-5 border-b"><div class="text-lg font-medium">Tasks <span class="text-[#999] text-sm" id="viewName">/ List</span></div><button class="btn btn-solid" onclick="openModal()">+ Create</button></header>
+   <div class="flex items-center justify-between px-5 py-3 gap-2">
+    <div class="flex items-center gap-2">
+     <button id="ovBtn" class="chip" data-testid="overdue-quick-filter" onclick="toggleOverdue()"><span class="w-2 h-2 rounded-full bg-[#e03636]"></span>Overdue<span id="ovX" class="hidden">×</span></button>
+     <select id="fStatus" class="!w-36" onchange="renderTasks()"><option value="">Status</option><option>Backlog</option><option>Todo</option><option>In Progress</option><option>Done</option><option>Canceled</option></select>
+     <select id="fAssign" class="!w-40" onchange="renderTasks()"><option value="">Assigned to</option><option value="priya">Priya Sharma</option><option value="arjun">Arjun Mehta</option></select>
+    </div>
+    <div class="flex gap-1"><button class="btn" onclick="setView('list')">List</button><button class="btn" onclick="setView('kanban')">Kanban</button></div>
+   </div>
+   <div class="px-5 text-xs text-[#999] mb-2">URL: <code id="url">/crm/tasks/view/list</code></div>
+   <div id="listView" class="px-5"></div>
+   <div id="kanbanView" class="px-5 hidden grid grid-cols-4 gap-3"></div>
+  </section>
+  <!-- DEAL -->
+  <section id="v-deal" class="view hidden">
+   <header class="flex items-center h-12 px-5 border-b text-lg font-medium">Deals / Acme Corp — CRM-DEAL-0009</header>
+   <div class="flex border-b px-5"><div class="tab">Activity</div><div class="tab">Emails</div><div class="tab active">Tasks</div><div class="tab">Notes</div></div>
+   <div id="dealTasks" class="px-5 py-3"></div>
+  </section>
+  <!-- SETTINGS -->
+  <section id="v-settings" class="view hidden">
+   <div class="py-8 px-8 max-w-3xl">
+    <h2 class="text-2xl font-semibold">General Settings</h2><p class="text-[#7c7c7c] mt-1">Configure general settings for your application</p>
+    <div class="mt-6">
+     <div class="flex items-center justify-between py-3"><div><div class="font-medium text-[#525252]">Update timestamp on new communication</div><div class="text-xs text-[#999]">Existing setting</div></div><div class="switch on" onclick="this.classList.toggle('on')"></div></div>
+     <div class="h-px bg-[#ededed]"></div>
+     <div class="flex items-center justify-between py-3"><div><div class="font-medium text-[#525252]">Enable task reminders</div><div class="text-xs text-[#999]">Notify assignees before their tasks are due</div></div><div id="remSwitch" class="switch on" onclick="toggleReminders()"></div></div>
+     <div class="h-px bg-[#ededed]"></div>
+     <div class="flex items-center justify-between py-3 gap-8"><div><div class="font-medium text-[#525252]">Default reminder</div><div class="text-xs text-[#999]">Used for new tasks with a due date when no reminder is chosen</div></div><select id="defRem" class="!w-48"><option>None</option><option>At due time</option><option>15 minutes before</option><option selected>1 hour before</option><option>1 day before</option></select></div>
+    </div>
+    <div id="savedMsg" class="hidden mt-3 text-sm text-green-700">Setting updated successfully</div>
+   </div>
+  </section>
+ </main>
+</div>
+<!-- MODAL -->
+<div id="modal" class="hidden fixed inset-0 bg-black/30 flex items-start justify-center pt-24 z-40">
+ <div class="bg-white rounded-xl w-[560px] p-6 shadow-xl" role="dialog">
+  <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-semibold" id="mTitle">Create Task</h3><button class="btn" onclick="closeModal()">×</button></div>
+  <div class="space-y-3">
+   <div><label class="text-xs text-[#7c7c7c]">Title *</label><input id="tTitle" placeholder="Title" value="Send revised proposal"></div>
+   <div class="grid grid-cols-2 gap-4">
+    <div class="space-y-3">
+     <div><label class="text-xs text-[#7c7c7c]">Priority</label><select id="tPri"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
+     <div><label class="text-xs text-[#7c7c7c]">Due Date</label><input id="tDue" type="datetime-local" onchange="applyDefault()"></div>
+     <div><label class="text-xs text-[#7c7c7c]">Remind me</label><select id="tRem"><option value=""></option><option>None</option><option>At due time</option><option>15 minutes before</option><option>1 hour before</option><option>1 day before</option></select></div>
+    </div>
+    <div class="space-y-3">
+     <div><label class="text-xs text-[#7c7c7c]">Assigned To</label><select id="tAs"><option value="priya">Priya Sharma</option><option value="arjun">Arjun Mehta</option></select></div>
+     <div><label class="text-xs text-[#7c7c7c]">Status</label><select id="tSt"><option>Backlog</option><option selected>Todo</option><option>In Progress</option><option>Done</option><option>Canceled</option></select></div>
+    </div>
+   </div>
+  </div>
+  <div class="flex justify-end mt-6"><button class="btn btn-solid" onclick="saveTask()">Create</button></div>
+ </div>
+</div>
+<script>
+const NOW=new Date('2026-11-30T12:00:00');
+const H=36e5,M=6e4;
+const users={priya:'Priya Sharma',arjun:'Arjun Mehta'};
+let tasks=[
+ {id:1,title:'Call back Acme about pricing',status:'Todo',priority:'High',due:new Date(NOW-2*24*H-3*H),as:'priya',ref:'Deal'},
+ {id:2,title:'Share case study with Globex',status:'In Progress',priority:'Medium',due:new Date(NOW-3*H),as:'arjun',ref:'Lead'},
+ {id:3,title:'Book demo with Initech',status:'Backlog',priority:'Low',due:new Date(NOW-20*M),as:'priya',ref:'Deal'},
+ {id:4,title:'Send contract draft',status:'Done',priority:'High',due:new Date(NOW-26*H),as:'priya',ref:'Deal'},
+ {id:5,title:'Follow up on invoice',status:'Todo',priority:'Medium',due:new Date(+NOW+5*H),as:'arjun',ref:'Deal'},
+ {id:6,title:'Prepare QBR deck',status:'Canceled',priority:'Low',due:new Date(NOW-5*24*H),as:'arjun',ref:'Lead'},
+ {id:7,title:'Intro call with Umbrella',status:'Todo',priority:'Low',due:null,as:'priya',ref:'Lead'}];
+let notifs=[
+ {id:'n1',text:'<b>Reminder:</b> <i>Book demo with Initech</i> is due at 11:40 am today',ago:'25 minutes ago',read:false,to:'Deal'},
+ {id:'n2',text:'<b>Reminder:</b> <i>Share case study with Globex</i> is due at 9:00 am today',ago:'4 hours ago',read:false,to:'Tasks'},
+ {id:'n3',text:'<b>Arjun Mehta</b> assigned a task to you',ago:'2 days ago',read:true,to:'Tasks',avatar:'AM'}];
+let overdue=false,view='list',remindersOn=true;
+const isManager=()=>document.getElementById('role').value==='Sales Manager';
+function isOverdue(t,now=NOW){return !!t.due&&t.due<now&&!['Done','Canceled'].includes(t.status)}
+function label(due,now=NOW){const d=Math.max(now-due,M);if(d<H)return 'Overdue '+Math.floor(d/M)+'m';if(d<24*H)return 'Overdue '+Math.floor(d/H)+'h';return 'Overdue '+Math.floor(d/(24*H))+'d'}
+const fmt=d=>d?d.toLocaleString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
+const short=d=>d?d.toLocaleString('en-US',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'—';
+const badge=t=>isOverdue(t)?`<span class="badge-red tip" data-testid="overdue-badge" data-tip="Due ${fmt(t.due)}">${label(t.due)}</span>`:'';
+function visible(){let r=tasks;const me='priya';
+ if(overdue){r=r.filter(t=>isOverdue(t));if(!isManager())r=r.filter(t=>t.as===me)}
+ const s=document.getElementById('fStatus').value,a=document.getElementById('fAssign').value;
+ if(s)r=r.filter(t=>t.status===s);if(a)r=r.filter(t=>t.as===a);return r}
+function renderTasks(){const r=visible();
+ document.getElementById('url').textContent='/crm/tasks/view/'+view+(overdue?'?overdue=1':'')+(document.getElementById('fAssign').value?(overdue?'&':'?')+'assigned_to='+document.getElementById('fAssign').value:'');
+ document.getElementById('ovBtn').classList.toggle('on',overdue);document.getElementById('ovX').classList.toggle('hidden',!overdue);
+ document.getElementById('viewName').textContent='/ '+(view==='list'?'List':'Kanban');
+ const lv=document.getElementById('listView'),kv=document.getElementById('kanbanView');
+ lv.classList.toggle('hidden',view!=='list');kv.classList.toggle('hidden',view!=='kanban');
+ if(!r.length){lv.innerHTML=kv.innerHTML='<div class="text-center text-[#999] py-16 col-span-4">No Tasks Found</div>';return}
+ lv.innerHTML=`<table class="w-full text-[13px]"><thead class="text-[#7c7c7c] border-b"><tr><th class="text-left py-2">Title</th><th class="text-left">Status</th><th class="text-left">Priority</th><th class="text-left">Due Date</th><th class="text-left">Assigned To</th></tr></thead><tbody>`+r.map(t=>`<tr class="border-b hover:bg-[#fafafa] cursor-pointer" onclick="openModal(${t.id})"><td class="py-2.5">${t.title}</td><td>${t.status}</td><td>${t.priority}</td><td><div class="flex items-center gap-2"><span class="${isOverdue(t)?'text-[#e03636]':''}">${short(t.due)}</span>${badge(t)}</div></td><td>${users[t.as]}</td></tr>`).join('')+'</tbody></table>';
+ kv.innerHTML=['Backlog','Todo','In Progress','Done'].map(c=>`<div class="bg-[#f8f8f8] rounded-lg p-2"><div class="text-[13px] font-medium px-1 mb-2">${c}</div>`+r.filter(t=>t.status===c).map(t=>`<div class="bg-white rounded-md shadow-sm p-3 mb-2 cursor-pointer" onclick="openModal(${t.id})"><div class="font-medium text-[13px]">${t.title}</div><div class="text-xs text-[#7c7c7c] mt-1">${t.priority} · ${users[t.as]}</div><div class="flex items-center justify-between mt-2"><div class="flex gap-2 items-center"><button class="text-xs text-[#525252]">${t.ref} ↗</button>${badge(t)}</div><span class="text-[#999]">⋯</span></div></div>`).join('')+'</div>').join('')}
+function renderDeal(){const r=tasks.filter(t=>t.ref==='Deal');document.getElementById('dealTasks').innerHTML=r.map(t=>`<div class="flex items-center justify-between px-3 py-2.5 rounded hover:bg-[#f8f8f8] cursor-pointer" onclick="openModal(${t.id})"><div><div class="font-medium">${t.title}</div><div class="flex items-center gap-2 text-xs text-[#7c7c7c] mt-1"><span>${users[t.as]}</span><span>·</span><span class="tip ${isOverdue(t)?'text-[#e03636]':''}" data-tip="${fmt(t.due)}">${short(t.due)}</span>${badge(t)}<span>·</span><span>${t.priority}</span></div></div><span class="text-xs text-[#525252] bg-[#f3f3f3] rounded px-2 py-0.5">${t.status}</span></div>`).join('')}
+function renderDash(){const u=isManager()?document.getElementById('dashUser').value:'priya';document.getElementById('dashUser').disabled=!isManager();if(!isManager())document.getElementById('dashUser').value='priya';document.getElementById('overdueCount').textContent=tasks.filter(t=>isOverdue(t)&&(!u||t.as===u)).length}
+function renderNotif(){const l=document.getElementById('notifList');l.innerHTML=notifs.map(n=>`<div class="flex gap-2.5 px-4 py-2.5 hover:bg-[#f8f8f8] cursor-pointer" onclick="openNotif('${n.id}')"><div class="mt-1 flex items-center gap-2.5"><div class="w-[5px] h-[5px] rounded-full ${n.read?'':'bg-[#171717]'}"></div>${n.avatar?`<div class="w-7 h-7 rounded-full bg-[#e2e2e2] text-[11px] flex items-center justify-center">${n.avatar}</div>`:`<div class="w-7 h-7 rounded-full bg-[#f3f3f3] flex items-center justify-center">⏰</div>`}</div><div><div class="leading-5">${n.text}</div><div class="text-xs text-[#999]">${n.ago}</div></div></div>`).join('');const u=notifs.filter(n=>!n.read).length;const b=document.getElementById('unread');b.textContent=u;b.classList.toggle('hidden',!u)}
+function openNotif(id){const n=notifs.find(x=>x.id===id);n.read=true;renderNotif();if(n.to==='Deal')show('deal');else{show('tasks');openModal(2)}}
+function markAll(){notifs.forEach(n=>n.read=true);renderNotif()}
+function toggleNotif(){document.getElementById('notif').classList.toggle('hidden')}
+function toggleOverdue(){overdue=!overdue;renderTasks()}
+function setView(v){view=v;renderTasks()}
+function goOverdueFromDash(){const u=isManager()?document.getElementById('dashUser').value:'priya';overdue=true;document.getElementById('fAssign').value=u;document.getElementById('fStatus').value='';view='list';show('tasks')}
+function toggleReminders(){remindersOn=!remindersOn;document.getElementById('remSwitch').classList.toggle('on',remindersOn);document.getElementById('defRem').disabled=!remindersOn;const m=document.getElementById('savedMsg');m.classList.remove('hidden');setTimeout(()=>m.classList.add('hidden'),1500)}
+let editing=null;
+function openModal(id){editing=id||null;const t=tasks.find(x=>x.id===id);document.getElementById('mTitle').textContent=t?'Task':'Create Task';document.getElementById('tTitle').value=t?t.title:'Send revised proposal';document.getElementById('tDue').value=t&&t.due?new Date(t.due-t.due.getTimezoneOffset()*M).toISOString().slice(0,16):'';document.getElementById('tRem').value=t?(t.rem||''):'';if(t){document.getElementById('tSt').value=t.status;document.getElementById('tAs').value=t.as}document.querySelector('#modal .btn-solid').textContent=t?'Update':'Create';document.getElementById('modal').classList.remove('hidden')}
+function closeModal(){document.getElementById('modal').classList.add('hidden')}
+function applyDefault(){const r=document.getElementById('tRem');if(!editing&&!r.value&&remindersOn&&document.getElementById('tDue').value)r.value=document.getElementById('defRem').value}
+function saveTask(){const due=document.getElementById('tDue').value?new Date(document.getElementById('tDue').value):null;const d={title:document.getElementById('tTitle').value||'Untitled',due,status:document.getElementById('tSt').value,as:document.getElementById('tAs').value,priority:document.getElementById('tPri').value,rem:document.getElementById('tRem').value};if(editing)Object.assign(tasks.find(t=>t.id===editing),d);else tasks.push({id:tasks.length+1,ref:'Deal',...d});closeModal();renderAll()}
+function show(v){document.querySelectorAll('.view').forEach(e=>e.classList.add('hidden'));document.getElementById('v-'+v).classList.remove('hidden');document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('bg-[#ededed]',b.dataset.v===v));renderAll()}
+function renderAll(){renderTasks();renderDeal();renderDash();renderNotif()}
+document.querySelectorAll('.nav[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
+show('tasks');
+</script>
+</body></html>
