@@ -48,6 +48,13 @@
               :class="[n.read ? 'bg-transparent' : 'bg-surface-gray-10']"
             />
             <WhatsAppIcon v-if="n.type == 'WhatsApp'" class="size-7" />
+            <div
+              v-else-if="n.type == 'Reminder'"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-2 text-ink-gray-6"
+              data-testid="reminder-notification-icon"
+            >
+              <LucideBell class="size-4" />
+            </div>
             <UserAvatar v-else :user="n.from_user.name" size="lg" />
           </div>
           <div>
@@ -88,6 +95,7 @@ import MarkAsDoneIcon from '@/components/Icons/MarkAsDoneIcon.vue'
 import NotificationsIcon from '@/components/Icons/NotificationsIcon.vue'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
+import LucideBell from '~icons/lucide/bell'
 import {
   visible,
   notifications,
@@ -135,6 +143,15 @@ onMounted(() => {
 })
 
 function getRoute(notification) {
+  // Reminder: open the linked lead/deal on its Tasks tab, or the Tasks page
+  // with the task modal when the task has no lead/deal.
+  if (notification.type === 'Reminder' && !notification.reference_name) {
+    return {
+      name: 'Tasks',
+      params: { viewType: 'list' },
+      query: { open: notification.task_name },
+    }
+  }
   let params = {
     leadId: notification.reference_name,
   }

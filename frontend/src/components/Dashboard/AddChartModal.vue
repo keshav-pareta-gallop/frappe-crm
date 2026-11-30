@@ -83,6 +83,7 @@ const numberCharts = [
     label: __('Avg Time to Close a Deal'),
     value: 'average_time_to_close_a_deal',
   },
+  { label: __('Overdue Tasks'), value: 'overdue_tasks' },
 ]
 
 const axisChart = ref('sales_trend')

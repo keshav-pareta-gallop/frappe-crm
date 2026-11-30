@@ -472,6 +472,12 @@ function openTaskFromURL() {
   router.replace({ query })
 }
 
+// The notifications panel can navigate here while Tasks is already mounted.
+watch(
+  () => route.query.open,
+  (open) => open && openTaskFromURL(),
+)
+
 // ---------------------------------------------------------------------------
 // Overdue quick filter + indicators
 // ---------------------------------------------------------------------------

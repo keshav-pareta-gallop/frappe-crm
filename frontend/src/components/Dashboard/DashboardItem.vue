@@ -3,8 +3,10 @@
     <div
       v-if="item.type == 'number_chart'"
       class="flex h-full w-full rounded shadow overflow-hidden cursor-pointer"
+      :data-testid="`dashboard-card-${item.name}`"
+      @click="onNumberChartClick"
     >
-      <Tooltip :text="__(item.data.tooltip)">
+      <Tooltip :text="__(item.data?.tooltip)">
         <NumberChart
           v-if="item.data"
           :key="index"
@@ -36,10 +38,29 @@
 </template>
 <script setup>
 import { AxisChart, DonutChart, NumberChart, Tooltip } from 'frappe-ui'
+import { inject, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   index: { type: Number, required: true },
   item: { type: Object, required: true },
   editing: { type: Boolean, default: false },
 })
+
+const router = useRouter()
+const filters = inject('filters', reactive({ period: '', user: '' }))
+
+// "Overdue tasks" opens the Tasks list with the Overdue quick filter for the
+// Dashboard's selected user (Tasks.vue forces non-managers to themselves).
+function onNumberChartClick() {
+  if (props.editing || props.item.name !== 'overdue_tasks') return
+  router.push({
+    name: 'Tasks',
+    params: { viewType: 'list' },
+    query: {
+      overdue: 1,
+      ...(filters.user ? { assigned_to: filters.user } : {}),
+    },
+  })
+}
 </script>
