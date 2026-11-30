@@ -135,6 +135,30 @@ def get_total_leads(from_date: str | None = None, to_date: str | None = None, us
 	}
 
 
+def get_overdue_tasks(from_date: str | None = None, to_date: str | None = None, user: str | None = None):
+	"""
+	Get the number of overdue tasks: due date in the past and status not Done or Canceled.
+	The date range is deliberately ignored because "overdue" is a current state.
+	Sales Users are scoped to their own tasks by get_dashboard/get_chart, which pass user.
+	"""
+	Task = DocType("CRM Task")
+	cond = (
+		Task.due_date.isnotnull()
+		& (Task.due_date < frappe.utils.now_datetime())
+		& Task.status.notin(["Done", "Canceled"])
+	)
+	if user:
+		cond = cond & (Task.assigned_to == user)
+
+	result = frappe.qb.from_(Task).select(Count(Task.name).as_("count")).where(cond).run(as_dict=True)
+
+	return {
+		"title": _("Overdue tasks"),
+		"tooltip": _("Tasks past their due date that are not Done or Canceled"),
+		"value": (result[0].count if result else 0) or 0,
+	}
+
+
 def get_ongoing_deals(from_date: str | None = None, to_date: str | None = None, user: str | None = None):
 	"""
 	Get ongoing deal count for the dashboard, and also calculate average deal value for ongoing deals.
