@@ -45,9 +45,18 @@
         <Tooltip :text="item && formatDate(item, 'ddd, MMM D, YYYY | hh:mm a')">
           <div class="flex items-center gap-2 truncate text-base">
             <div><CalendarIcon /></div>
-            <div class="truncate">
+            <div
+              class="truncate"
+              :class="{
+                'text-ink-red-4': isTaskOverdue({
+                  due_date: item,
+                  status: row.status,
+                }),
+              }"
+            >
               {{ formatDate(item, 'D MMM, hh:mm a') }}
             </div>
+            <OverdueBadge :dueDate="item" :status="row.status" />
           </div>
         </Tooltip>
       </div>
@@ -188,11 +197,13 @@ import HeartIcon from '@/components/Icons/HeartIcon.vue'
 import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
 import CalendarIcon from '@/components/Icons/CalendarIcon.vue'
+import OverdueBadge from '@/components/OverdueBadge.vue'
 import RatingInput from '@/components/Controls/RatingInput.vue'
 import ListBulkActions from '@/components/ListBulkActions.vue'
 import ListRows from '@/components/ListViews/ListRows.vue'
 import {
   formatDate,
+  isTaskOverdue,
   isTranslatable,
   formatDuration,
   sanitizeHTML,

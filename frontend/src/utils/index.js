@@ -6,6 +6,7 @@ import { getMeta } from '@/stores/meta'
 import { gemoji } from 'gemoji'
 import DOMPurify from 'dompurify'
 import { toast, dayjsLocal, dayjs, getConfig, FeatherIcon } from 'frappe-ui'
+import { isOverdue } from '@/utils/overdue'
 import { h } from 'vue'
 
 export function formatTime(seconds) {
@@ -904,4 +905,13 @@ export function sanitizeHTML(html = '', options = {}) {
 export function sanitizeText(text = '') {
   if (typeof text !== 'string') return text
   return text.replace(/\p{Cf}/gu, '')
+}
+
+// Due dates are stored in the system timezone; read them as real instants before comparing
+export function isTaskOverdue(task, now = new Date()) {
+  if (!task?.due_date) return false
+  return isOverdue(
+    { due_date: dayjsLocal(task.due_date).toDate(), status: task.status },
+    now,
+  )
 }

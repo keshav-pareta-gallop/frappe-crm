@@ -122,7 +122,7 @@
     </template>
     <template #actions="{ itemName }">
       <div class="flex gap-2 items-center justify-between">
-        <div>
+        <div class="flex items-center gap-2">
           <Button
             v-if="getRow(itemName, 'reference_docname').label"
             class="-ml-2"
@@ -140,6 +140,10 @@
                 getRow(itemName, 'reference_docname').label,
               )
             "
+          />
+          <OverdueBadge
+            :dueDate="getRow(itemName, 'due_date').label"
+            :status="getRow(itemName, 'status').label"
           />
         </div>
         <Dropdown
@@ -199,6 +203,7 @@
 import ViewBreadcrumbs from '@/components/ViewBreadcrumbs.vue'
 import CustomActions from '@/components/CustomActions.vue'
 import ArrowUpRightIcon from '@/components/Icons/ArrowUpRightIcon.vue'
+import OverdueBadge from '@/components/OverdueBadge.vue'
 import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
 import Email2Icon from '@/components/Icons/Email2Icon.vue'

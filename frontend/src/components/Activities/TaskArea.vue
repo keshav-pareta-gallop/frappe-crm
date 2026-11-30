@@ -23,10 +23,17 @@
               >
                 <div class="flex gap-2">
                   <CalendarIcon />
-                  <div>{{ formatDate(task.due_date, 'D MMM, hh:mm a') }}</div>
+                  <div :class="{ 'text-ink-red-4': isTaskOverdue(task) }">
+                    {{ formatDate(task.due_date, 'D MMM, hh:mm a') }}
+                  </div>
                 </div>
               </Tooltip>
             </div>
+            <OverdueBadge
+              v-if="task.due_date"
+              :dueDate="task.due_date"
+              :status="task.status"
+            />
             <div class="flex items-center justify-center">
               <DotIcon class="h-2.5 w-2.5 text-ink-gray-5" :radius="2" />
             </div>
@@ -96,7 +103,8 @@ import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
 import DotIcon from '@/components/Icons/DotIcon.vue'
 import UserAvatar from '@/components/UserAvatar.vue'
-import { formatDate, taskStatusOptions } from '@/utils'
+import OverdueBadge from '@/components/OverdueBadge.vue'
+import { formatDate, isTaskOverdue, taskStatusOptions } from '@/utils'
 import { usersStore } from '@/stores/users'
 import { globalStore } from '@/stores/global'
 import { Tooltip, Dropdown } from 'frappe-ui'
