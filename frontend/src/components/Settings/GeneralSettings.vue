@@ -75,6 +75,49 @@
           />
         </div>
       </div>
+      <div class="h-px border-t mx-2 border-outline-elevation-2" />
+      <div class="flex gap-4 items-center justify-between py-3 px-2">
+        <div class="flex flex-col">
+          <div class="text-p-base-medium text-ink-gray-7 truncate">
+            {{ __('Enable task reminders') }}
+          </div>
+          <div class="text-p-sm text-ink-gray-5">
+            {{ __('Notify assignees before their tasks are due') }}
+          </div>
+        </div>
+        <div>
+          <Switch
+            v-model="settings.doc.enable_task_reminders"
+            size="sm"
+            @click.stop="toggle('enable_task_reminders')"
+          />
+        </div>
+      </div>
+      <div class="h-px border-t mx-2 border-outline-elevation-2" />
+      <div class="flex gap-4 items-center justify-between py-3 px-2">
+        <div class="flex flex-col">
+          <div class="text-p-base-medium text-ink-gray-7 truncate">
+            {{ __('Default reminder') }}
+          </div>
+          <div class="text-p-sm text-ink-gray-5">
+            {{
+              __(
+                'Used for new tasks with a due date when no reminder is chosen',
+              )
+            }}
+          </div>
+        </div>
+        <div>
+          <FormControl
+            v-model="settings.doc.default_task_reminder"
+            type="select"
+            class="w-40"
+            :options="reminderOptions"
+            :disabled="!settings.doc.enable_task_reminders"
+            @update:modelValue="save()"
+          />
+        </div>
+      </div>
       <div class="h-px border-t mx-2 border-outline-gray-modals" />
       <div class="flex gap-4 items-center justify-between py-3 px-2">
         <div class="flex flex-col">
@@ -139,6 +182,13 @@ const timestampFormatOptions = [
   { label: __('Relative'), value: 'Relative' },
   { label: __('Exact'), value: 'Exact' },
 ]
+const reminderOptions = [
+  'None',
+  'At due time',
+  '15 minutes before',
+  '1 hour before',
+  '1 day before',
+].map((value) => ({ label: __(value), value }))
 const sortOrderOptions = [
   { label: __('Oldest First'), value: 'Oldest First' },
   { label: __('Newest First'), value: 'Newest First' },

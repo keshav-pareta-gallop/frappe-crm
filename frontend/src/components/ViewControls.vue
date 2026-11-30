@@ -9,6 +9,7 @@
           class="flex flex-1 items-center overflow-x-auto -ml-1 h-9"
           orientation="horizontal"
         >
+          <slot name="quick-filter-prefix" />
           <div
             v-for="filter in quickFilterList"
             :key="filter.fieldname"
@@ -147,6 +148,7 @@
       class="flex flex-1 items-center overflow-x-auto -ml-1 h-9"
       orientation="horizontal"
     >
+      <slot name="quick-filter-prefix" />
       <div
         v-for="filter in quickFilterList"
         :key="filter.fieldname"
@@ -559,7 +561,14 @@ listResource = createResource({
 })
 
 list.value = listResource
-listResource.params = getParams()
+const initialParams = getParams()
+// A cached resource re-fetches with its previous params; refetch if the page's default filters
+// changed since (e.g. the Tasks "Overdue" toggle, which remounts the page with ?overdue=1)
+const staleDefaultFilters =
+  listResource.params &&
+  !_.isEqual(listResource.params.default_filters, initialParams.default_filters)
+listResource.params = initialParams
+if (staleDefaultFilters) listResource.reload()
 
 const isLoading = computed(() => list.value?.loading)
 
@@ -590,6 +599,8 @@ async function exportRows() {
     ...props.filters,
     ...list.value.params.filters,
   }
+  // `overdue` is a get_data flag, not a column the export can filter on
+  delete filters.overdue
 
   // Only resolve @me placeholders when we know the current user; otherwise
   // leave filters untouched rather than emitting undefined / "%undefined%".
@@ -642,7 +653,11 @@ if (allowedViews.includes('list')) {
     icon: markRaw(ListIcon),
     onClick() {
       viewUpdated.value = false
-      router.push({ name: route.name, params: { viewType: 'list' } })
+      router.push({
+        name: route.name,
+        params: { viewType: 'list' },
+        query: keptQuery(),
+      })
     },
   })
 }
@@ -653,7 +668,11 @@ if (allowedViews.includes('kanban')) {
     icon: markRaw(KanbanIcon),
     onClick() {
       viewUpdated.value = false
-      router.push({ name: route.name, params: { viewType: 'kanban' } })
+      router.push({
+        name: route.name,
+        params: { viewType: 'kanban' },
+        query: keptQuery(),
+      })
     },
   })
 }
@@ -664,9 +683,22 @@ if (allowedViews.includes('group_by')) {
     icon: markRaw(GroupByIcon),
     onClick() {
       viewUpdated.value = false
-      router.push({ name: route.name, params: { viewType: 'group_by' } })
+      router.push({
+        name: route.name,
+        params: { viewType: 'group_by' },
+        query: keptQuery(),
+      })
     },
   })
+}
+
+// Query params a page asks to keep (e.g. ?overdue=1 on Tasks) when switching views
+function keptQuery() {
+  const query = {}
+  for (const key of props.options?.keepQuery || []) {
+    if (route.query[key] !== undefined) query[key] = route.query[key]
+  }
+  return query
 }
 
 function getIcon(icon, type) {
@@ -1380,6 +1412,7 @@ function likeDoc({ name, liked }) {
 
 defineExpose({
   applyFilter,
+  updateFilter,
   applyLikeFilter,
   likeDoc,
   updateKanbanSettings,

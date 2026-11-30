@@ -124,7 +124,7 @@ class CRMTask(Document):
 				"label": "Due Date",
 				"type": "Date",
 				"key": "due_date",
-				"width": "8rem",
+				"width": "12rem",
 			},
 			{
 				"label": "Assigned To",

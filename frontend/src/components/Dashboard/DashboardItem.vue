@@ -3,6 +3,8 @@
     <div
       v-if="item.type == 'number_chart'"
       class="flex h-full w-full rounded shadow overflow-hidden cursor-pointer"
+      :data-testid="`dashboard-card-${item.name}`"
+      @click="openRoute"
     >
       <Tooltip :text="__(item.data.tooltip)">
         <NumberChart
@@ -36,10 +38,20 @@
 </template>
 <script setup>
 import { AxisChart, DonutChart, NumberChart, Tooltip } from 'frappe-ui'
+import { useRouter } from 'vue-router'
 
-defineProps({
+const props = defineProps({
   index: { type: Number, required: true },
   item: { type: Object, required: true },
   editing: { type: Boolean, default: false },
 })
+
+const router = useRouter()
+
+// Number cards that return a `route` (e.g. Overdue tasks) open it when clicked outside edit mode
+function openRoute() {
+  const route = props.item.data?.route
+  if (!route || props.editing) return
+  router.push(route)
+}
 </script>

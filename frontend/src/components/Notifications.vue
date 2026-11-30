@@ -37,7 +37,9 @@
       >
         <RouterLink
           v-for="n in notifications.data"
-          :key="n.comment"
+          :key="
+            n.comment || `${n.type}-${n.notification_type_doc}-${n.creation}`
+          "
           :to="getRoute(n)"
           class="flex cursor-pointer items-start gap-2.5 px-4 py-2.5 hover:bg-surface-gray-2"
           @click="markAsRead(n.comment || n.notification_type_doc)"
@@ -48,6 +50,12 @@
               :class="[n.read ? 'bg-transparent' : 'bg-surface-gray-10']"
             />
             <WhatsAppIcon v-if="n.type == 'WhatsApp'" class="size-7" />
+            <div
+              v-else-if="n.type == 'Reminder'"
+              class="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface-gray-2"
+            >
+              <FeatherIcon name="clock" class="size-4 text-ink-gray-6" />
+            </div>
             <UserAvatar v-else :user="n.from_user.name" size="lg" />
           </div>
           <div>
@@ -135,6 +143,14 @@ onMounted(() => {
 })
 
 function getRoute(notification) {
+  // A reminder whose task has no (existing) lead or deal opens the task on the Tasks page
+  if (notification.route_name === 'Tasks') {
+    return {
+      name: 'Tasks',
+      query: { open: notification.notification_type_doc },
+    }
+  }
+
   let params = {
     leadId: notification.reference_name,
   }

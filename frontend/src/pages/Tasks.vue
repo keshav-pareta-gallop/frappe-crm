@@ -23,10 +23,36 @@
     v-model:resizeColumn="triggerResize"
     v-model:updatedPageCount="updatedPageCount"
     doctype="CRM Task"
+    :filters="overdueFilters"
     :options="{
       allowedViews: ['list', 'kanban'],
+      keepQuery: ['overdue'],
     }"
-  />
+  >
+    <template #quick-filter-prefix>
+      <div class="m-1 shrink-0">
+        <Button
+          data-testid="overdue-quick-filter"
+          :variant="isOverdueFilterOn ? 'subtle' : 'outline'"
+          :theme="isOverdueFilterOn ? 'red' : 'gray'"
+          :tooltip="
+            __(
+              'Tasks past their due date that are not done or canceled. Replaces any Due Date filter.',
+            )
+          "
+          @click="toggleOverdueFilter"
+        >
+          <template #prefix>
+            <span class="size-2 rounded-full bg-surface-red-5" />
+          </template>
+          {{ __('Overdue') }}
+          <template v-if="isOverdueFilterOn" #suffix>
+            <FeatherIcon name="x" class="size-3.5" />
+          </template>
+        </Button>
+      </div>
+    </template>
+  </ViewControls>
   <KanbanView
     v-if="$route.params.viewType == 'kanban' && rows.length"
     v-model="tasks"
@@ -219,9 +245,9 @@ import { usersStore } from '@/stores/users'
 import { formatDate, sanitizeHTML } from '@/utils'
 import { timestampCell } from '@/composables/useTimelinePreferences'
 import { useOnboarding, useTelemetry } from 'frappe-ui/frappe'
-import { Tooltip, Avatar, Dropdown, call } from 'frappe-ui'
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { Tooltip, Avatar, Dropdown, FeatherIcon, call } from 'frappe-ui'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Task')
@@ -230,6 +256,33 @@ const { updateOnboardingStep } = useOnboarding('frappecrm')
 const { capture } = useTelemetry()
 
 const router = useRouter()
+const route = useRoute()
+
+// "Overdue" quick filter: lives in ?overdue=1 and reaches get_data as a default filter
+const isOverdueFilterOn = computed(() => route.query.overdue === '1')
+const overdueFilters = computed(() =>
+  isOverdueFilterOn.value ? { overdue: 1 } : {},
+)
+
+// The page remounts on query changes (router-view is keyed by fullPath), which refetches the list
+function toggleOverdueFilter() {
+  const query = { ...route.query }
+  if (isOverdueFilterOn.value) delete query.overdue
+  else query.overdue = '1'
+  // assigned_to from the Dashboard is already applied as a filter by now
+  delete query.assigned_to
+  router.replace({ query })
+}
+
+// ?assigned_to=<user> (from the Dashboard card) becomes a normal Assigned To filter
+function applyAssignedToFromURL() {
+  const user = route.query.assigned_to
+  const filters = tasks.value?.params?.filters || {}
+  if (!user || !viewControls.value || filters.assigned_to === user) return
+  viewControls.value.updateFilter({ ...filters, assigned_to: user })
+}
+
+onMounted(applyAssignedToFromURL)
 
 const tasksListView = ref(null)
 
@@ -260,7 +313,6 @@ const rows = computed(() => {
     return getKanbanRows(tasks.value.data.data, tasks.value.data.fields)
   }
 
-  openTaskFromURL()
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
 })
 
@@ -406,14 +458,16 @@ function redirect(doctype, docname) {
   router.push({ name: name, params: params })
 }
 
-const openTaskFromURL = () => {
-  const searchParams = new URLSearchParams(window.location.search)
-  const taskName = searchParams.get('open')
-
-  if (taskName && rows.value?.length) {
-    showTask(parseInt(taskName))
-    searchParams.delete('open')
-    window.history.replaceState(null, '', window.location.pathname)
-  }
-}
+// ?open=<task> (e.g. from a reminder notification) opens that task
+watch(
+  () => route.query.open,
+  (name) => {
+    if (!name) return
+    showTask(parseInt(name))
+    const query = { ...route.query }
+    delete query.open
+    router.replace({ query })
+  },
+  { immediate: true },
+)
 </script>
