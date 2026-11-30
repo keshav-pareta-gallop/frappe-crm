@@ -15,6 +15,11 @@ def get_notifications():
 
 	_notifications = []
 	for notification in notifications:
+		route_name = "Deal" if notification.reference_doctype == "CRM Deal" else "Lead"
+		if notification.type == "Reminder" and not reference_exists(notification):
+			# the task has no lead/deal (or it was deleted), so open the task on the Tasks page
+			route_name = "Tasks"
+
 		_notifications.append(
 			{
 				"creation": notification.creation,
@@ -31,7 +36,7 @@ def get_notifications():
 				"notification_type_doc": notification.notification_type_doc,
 				"reference_doctype": ("deal" if notification.reference_doctype == "CRM Deal" else "lead"),
 				"reference_name": notification.reference_name,
-				"route_name": ("Deal" if notification.reference_doctype == "CRM Deal" else "Lead"),
+				"route_name": route_name,
 			}
 		)
 
@@ -62,8 +67,19 @@ def get_hash(notification):
 	if notification.type == "WhatsApp":
 		_hash = "#whatsapp"
 
+	if notification.type == "Reminder":
+		_hash = "#tasks"
+
 	if notification.type == "Assignment" and notification.notification_type_doctype == "CRM Task":
 		_hash = "#tasks"
 		if "has been removed by" in notification.message:
 			_hash = ""
 	return _hash
+
+
+def reference_exists(notification):
+	return bool(
+		notification.reference_doctype
+		and notification.reference_name
+		and frappe.db.exists(notification.reference_doctype, notification.reference_name)
+	)

@@ -296,6 +296,9 @@ def get_data(
 		default_filters = frappe.parse_json(default_filters)
 		filters.update(default_filters)
 
+		if doctype == "CRM Task" and "overdue" in default_filters:
+			filters = get_overdue_task_filters(filters)
+
 	is_default = True
 	data = []
 	_list = get_controller(doctype)
@@ -542,6 +545,18 @@ def get_data(
 		"list_script": get_form_script(doctype, "List"),
 		"view_type": view_type,
 	}
+
+
+def get_overdue_task_filters(filters):
+	"""Turn the `overdue` quick filter into DB filters; Sales Users only see their own overdue tasks."""
+	from crm.fcrm.doctype.crm_task.crm_task import apply_overdue_filter
+
+	filters = apply_overdue_filter(filters)
+	roles = frappe.get_roles(frappe.session.user)
+	is_manager = "Sales Manager" in roles or "System Manager" in roles
+	if "Sales User" in roles and not is_manager:
+		filters["assigned_to"] = frappe.session.user
+	return filters
 
 
 def parse_list_data(data, doctype):

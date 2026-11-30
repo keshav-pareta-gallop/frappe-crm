@@ -7,6 +7,7 @@ from frappe.query_builder.functions import Avg, Coalesce, Count, Date, DateForma
 from pypika.functions import Function
 
 from crm.fcrm.doctype.crm_dashboard.crm_dashboard import create_default_manager_dashboard
+from crm.fcrm.doctype.crm_task.crm_task import get_overdue_conditions
 from crm.utils import sales_user_only
 
 
@@ -132,6 +133,22 @@ def get_total_leads(from_date: str | None = None, to_date: str | None = None, us
 		"value": current_month_leads,
 		"delta": delta_in_percentage,
 		"deltaSuffix": "%",
+	}
+
+
+def get_overdue_tasks(from_date: str | None = None, to_date: str | None = None, user: str | None = None):
+	"""
+	Get the count of tasks that are overdue right now, so the date range does not apply.
+	"""
+	query = {"overdue": 1}
+	if user:
+		query["assigned_to"] = user
+
+	return {
+		"title": _("Overdue tasks"),
+		"tooltip": _("Tasks past their due date that are not done or canceled"),
+		"value": frappe.db.count("CRM Task", filters=get_overdue_conditions(user)),
+		"route": {"name": "Tasks", "params": {"viewType": "list"}, "query": query},
 	}
 
 
