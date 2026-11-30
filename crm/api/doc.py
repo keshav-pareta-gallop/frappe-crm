@@ -270,6 +270,7 @@ def get_data(
 	default_filters: dict | None = None,
 ):
 	custom_view = False
+	empty_kanban_columns = set()
 	filters = frappe._dict(filters)
 	rows = frappe.parse_json(rows or "[]")
 	columns = frappe.parse_json(columns or "[]")
@@ -298,6 +299,8 @@ def get_data(
 
 		if doctype == "CRM Task" and "overdue" in default_filters:
 			filters = get_overdue_task_filters(filters)
+			if view_type == "kanban" and column_field == "status":
+				empty_kanban_columns = pop_kanban_status_filter(filters)
 
 	is_default = True
 	data = []
@@ -408,7 +411,11 @@ def get_data(
 		for kc in kanban_columns:
 			column_filters = {column_field: kc.get("name")}
 			order = kc.get("order")
-			if (column_field in filters and filters.get(column_field) != kc.get("name")) or kc.get("delete"):
+			if (
+				(column_field in filters and filters.get(column_field) != kc.get("name"))
+				or kc.get("delete")
+				or kc.get("name") in empty_kanban_columns
+			):
 				column_data = []
 			else:
 				column_filters.update(filters.copy())
@@ -557,6 +564,17 @@ def get_overdue_task_filters(filters):
 	if "Sales User" in roles and not is_manager:
 		filters["assigned_to"] = frappe.session.user
 	return filters
+
+
+def pop_kanban_status_filter(filters):
+	"""Kanban columns are per status and expect a single status filter, so the overdue status list is
+	turned into the set of status columns that stay empty."""
+	from crm.fcrm.doctype.crm_task.crm_task import TASK_STATUSES
+
+	operator, statuses = filters.pop("status")
+	if operator == "in":
+		return {status for status in TASK_STATUSES if status not in statuses}
+	return {status for status in TASK_STATUSES if status in statuses}
 
 
 def parse_list_data(data, doctype):

@@ -1,9 +1,10 @@
 # Copyright (c) 2023, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import html
 import operator
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import reduce
 
 import frappe
@@ -20,6 +21,7 @@ REMINDER_OFFSETS = {
 }
 TASK_STATUSES = ("Backlog", "Todo", "In Progress", "Done", "Canceled")
 CLOSED_TASK_STATUSES = ("Done", "Canceled")
+OVERDUE_FLOOR = datetime(1900, 1, 1)
 REMINDER_REFERENCE_DOCTYPES = ("CRM Lead", "CRM Deal")
 
 
@@ -179,10 +181,19 @@ def get_reminder_time(due, option):
 	return get_datetime(due) - REMINDER_OFFSETS[option]
 
 
+def get_overdue_due_date_filter(now=None):
+	"""`due_date < now` that also excludes tasks without a due date.
+
+	frappe.get_list wraps `<` in ifnull(due_date, '0001-01-01'), which would make tasks without a due
+	date match, so the condition is a range starting after that fallback and ending just before now.
+	"""
+	return ["between", [OVERDUE_FLOOR, (now or now_datetime()) - timedelta(microseconds=1)]]
+
+
 def get_overdue_conditions(user=None):
 	"""Filters (frappe.get_all style) matching tasks past their due date that are not Done or Canceled."""
 	conditions = {
-		"due_date": ["<", now_datetime()],
+		"due_date": get_overdue_due_date_filter(),
 		"status": ["not in", list(CLOSED_TASK_STATUSES)],
 	}
 	if user:
@@ -200,7 +211,7 @@ def apply_overdue_filter(filters, now=None):
 	if not cint(filters.pop("overdue", 0)):
 		return filters
 
-	filters["due_date"] = ["<", now or now_datetime()]
+	filters["due_date"] = get_overdue_due_date_filter(now)
 	if "status" in filters:
 		allowed = [s for s in _statuses_matching(filters["status"]) if s not in CLOSED_TASK_STATUSES]
 		filters["status"] = ["in", allowed]
@@ -315,6 +326,7 @@ def send_task_reminder(task):
 
 
 def get_reminder_text(task):
-	title = escape_html(task.title or "")
+	# Data fields may already be stored escaped; unescape first so the title is escaped exactly once
+	title = escape_html(html.unescape(task.title or ""))
 	due = escape_html(format_datetime(task.due_date))
 	return f"<b>Reminder:</b> <i>{title}</i> is due at {due}"
